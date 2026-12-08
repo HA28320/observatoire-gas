@@ -13,7 +13,7 @@ const commune = L.circleMarker([48.56638, 1.668055], {
   fillOpacity: 1
 }).addTo(map);
 
-commune.bindPopup("<strong>Gas (28320)</strong><br>Les points de suivi de l’eau seront ajoutés après vérification de leurs données.");
+commune.bindPopup("<strong>Gas (28320)</strong><br>La carte situe la commune, pas les prélèvements.");
 
 L.control.scale({ imperial: false }).addTo(map);
 
@@ -37,13 +37,33 @@ function renderWaterHistory() {
   const nitrateRows = rows.filter(item => Number.isFinite(item.nitrates));
   const perchlorateRows = rows.filter(item => Number.isFinite(item.perchlorates));
   const latest = rows.at(-1);
+  const latestNitrate = nitrateRows.at(-1);
+  const latestPerchlorate = perchlorateRows.at(-1);
 
   document.getElementById("analysisCount").textContent = rows.length.toLocaleString("fr-FR");
   document.getElementById("latestDate").textContent = latest ? formatDate(latest.date) : "—";
-  document.getElementById("latestNitrate").textContent = latest?.nitrates?.toLocaleString("fr-FR", { minimumFractionDigits: 1 }) ?? "—";
-  document.getElementById("latestPerchlorate").textContent = latest?.perchlorates?.toLocaleString("fr-FR", { minimumFractionDigits: 2 }) ?? "Non mesuré";
-  document.getElementById("latestConclusion").textContent = latest?.conclusion || "Aucune conclusion disponible.";
-  document.getElementById("latestStatus").textContent = latest?.conclusion?.toLowerCase().includes("non conforme") ? "Point de vigilance ARS" : "Conforme selon l’ARS";
+  document.getElementById("latestNitrate").textContent = latestNitrate?.nitrates.toLocaleString("fr-FR", { minimumFractionDigits: 1 }) ?? "—";
+  document.getElementById("latestPerchlorate").textContent = latestPerchlorate?.perchlorates.toLocaleString("fr-FR", { minimumFractionDigits: 2 }) ?? "—";
+  const measureContext = (item, unit) => item ? `${unit} · ${formatDate(item.date)} · ${isGas(item) ? "Gas" : "Réseau partagé"}` : `${unit} · aucune mesure`;
+  document.getElementById("latestNitrateDate").textContent = measureContext(latestNitrate, "mg/L");
+  document.getElementById("latestPerchlorateDate").textContent = measureContext(latestPerchlorate, "µg/L");
+  document.getElementById("latestConclusion").textContent = latest?.conclusion ? [latest.lieu, latest.conclusion].filter(Boolean).join(" : ") : "Aucune conclusion disponible.";
+  const warning = /non conforme|perchlorates supérieure|il convient de recommander/i.test(latest?.conclusion ?? "");
+  document.getElementById("latestStatus").textContent = latest?.amont ? "Prélèvement en amont" : warning ? "Point de vigilance dans le bulletin" : "Voir la conclusion ARS";
+
+  const list = document.getElementById("octoberSamples");
+  list.replaceChildren(...rows.filter(item => item.date.startsWith("2026-10") && item.lieu).reverse().map(item => {
+    const entry = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = `${formatDate(item.date)} · ${item.lieu} · réf. ${item.reference}`;
+    const detail = document.createElement("p");
+    const measures = Number.isFinite(item.nitrates) && Number.isFinite(item.perchlorates)
+      ? `Nitrates : ${item.nitrates.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} mg/L. Perchlorates : ${item.perchlorates.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} µg/L. `
+      : "Nitrates et perchlorates non mesurés lors de ce contrôle. ";
+    detail.textContent = measures + item.conclusion;
+    entry.append(title, detail);
+    return entry;
+  }));
 
   nitratesChart?.destroy();
   perchloratesChart?.destroy();
@@ -138,6 +158,10 @@ function renderWaterHistory() {
     });
   }
 }
+
+const allAnalyses = window.WATER_DATA || [];
+document.getElementById("overallAnalysisCount").textContent = allAnalyses.length.toLocaleString("fr-FR");
+if (allAnalyses.length) document.getElementById("overallLatestDate").textContent = formatDate(allAnalyses.at(-1).date);
 
 filter?.addEventListener("change", renderWaterHistory);
 renderWaterHistory();
